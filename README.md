@@ -7,30 +7,32 @@
 
 | 路徑 | 用途 |
 |---|---|
-| `index.html` | 整個前端（單一檔案，無建置步驟） |
-| `functions/api/ledger.js` | Cloudflare Pages Function：讀寫帳本 |
-| `schema.sql` | D1 資料表（函式第一次執行時也會自動建立） |
+| `public/index.html` | 整個前端（單一檔案，無建置步驟） |
+| `worker.js` | Cloudflare Worker 入口：提供靜態頁面與 `/api/ledger` |
+| `functions/api/ledger.js` | 帳本讀寫邏輯（D1），Worker 與 Pages Function 共用 |
+| `wrangler.jsonc` | Worker 設定（資產目錄、D1 綁定 `DB`） |
+| `schema.sql` | D1 資料表（程式第一次執行時也會自動建立） |
 
-## 部署到 Cloudflare Pages（一次性設定）
+## 部署到 Cloudflare Workers（建議）
 
-1. **建立 D1 資料庫**：Cloudflare 後台 → Storage & Databases → D1 → Create，名稱例如 `split-bill`。
-2. **建立 Pages 專案並連結 GitHub**：Workers & Pages → Create → Pages → *Connect to Git* → 選 `nibuchoo/Split-bill`。
-   - Framework preset：**None**
-   - Build command：留空
-   - Build output directory：`/`
-3. **綁定資料庫**：Pages 專案 → Settings → Bindings → Add → D1 database
-   - Variable name：**`DB`**（一定要大寫 DB）
-   - D1 database：選第 1 步建立的資料庫
-4. 綁定後到 Deployments 按 **Retry deployment**（綁定要重新部署才生效）。
+Workers & Pages → Create → Import a repository → 選 `nibuchoo/Split-bill`：
 
-之後每次 push 到 `main` 都會自動重新部署。
+- 專案名稱：`split-bill`（要和 `wrangler.jsonc` 的 `name` 一樣）
+- 組建命令：留空
+- 部署命令：`npx wrangler deploy`
 
-> 注意：用「拖拉上傳」的方式部署不支援 Functions，頁面會退回「本機模式」（資料只存在各自的瀏覽器）。要共享必須用上面的 Git 連結方式。
+第一次部署時會自動建立名為 `split-bill` 的 D1 資料庫並綁定為 `DB`。
+之後每次 push 到 `main` 都會自動重新部署。網址：`https://split-bill.<帳號>.workers.dev`
+
+## 部署到 Cloudflare Pages（替代方式）
+
+建立 Pages 專案連結此 repo，Build output directory 填 `public`，
+再到 Settings → Bindings 新增 D1，Variable name 填 `DB`，然後重新部署。
 
 ## 本機測試
 
 ```bash
-npx wrangler pages dev . --d1 DB=local-db
+npx wrangler dev
 ```
 
 ## API

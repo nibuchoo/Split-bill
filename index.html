@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>分帳計算機</title>
+<meta name="description" content="多人共同填寫的分帳計算機：記下每筆花費、誰付錢、誰來分，自動算出最少次數的轉帳。拿到連結就能一起編輯。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@800&family=Red+Hat+Text:wght@400;600&family=Noto+Sans+TC:wght@400;700;900&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0b1433;--panel:#131f4d;--line:#26346e;--ink:#f2f4ff;--mute:#a9b2dc;--blue:#3b4fd8;--teal:#4fc1c6;--yel:#f7e463;--red:#e8452c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text","Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Red Hat Display","Noto Sans TC",sans-serif;font-weight:800}
+h2{font-size:22px;margin:0 0 12px;line-height:1.2}
+main{max-width:1240px;margin:0 auto;padding:0 16px 48px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:10px;border:0;padding:0 16px;cursor:pointer;background:var(--blue);color:#fff;font-weight:600}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,label.chk:focus-within{outline:3px solid var(--yel);outline-offset:2px}
+input,select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0e1840;padding:0 12px;width:100%}
+.card{background:var(--panel);border-radius:16px;padding:20px}
+.muted{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:linear-gradient(120deg,#3b4fd8 0%,#2b3db8 60%,#0b1433 100%);padding:28px 16px 32px}
+header .in{max-width:1240px;margin:0 auto;display:flex;flex-wrap:wrap;gap:16px 40px;align-items:flex-end;justify-content:space-between}
+header h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0}
+header p{margin:6px 0 0;color:#dfe4ff}
+.tot{text-align:right}
+.tot .num{font-size:clamp(32px,7vw,56px);line-height:1;color:var(--yel)}
+.tot .muted{color:#dfe4ff}
+#sync{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:6px 12px;border-radius:999px;background:#0b143399;font-size:14px;color:#dfe4ff}
+#sync i{width:9px;height:9px;border-radius:50%;background:var(--mute);flex:none}
+#sync.on i{background:var(--teal);box-shadow:0 0 0 4px #4fc1c633}
+#sync.ro i{background:var(--yel)}
+#sync.off i{background:#ff7a62}
+.brand{font-size:15px;color:#dfe4ff;margin:0 0 4px;font-weight:600}
+#title{font-family:"Red Hat Display","Noto Sans TC",sans-serif;font-weight:800;font-size:clamp(30px,6vw,48px);line-height:1.1;min-height:56px;background:transparent;border:1px dashed transparent;border-radius:10px;padding:0 8px;margin-left:-9px;color:#fff;max-width:640px}
+#title:hover{border-color:#ffffff55}
+#title::placeholder{color:#ffffffaa}
+.hbtn{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.hbtn button,.hbtn select{min-height:40px;font-size:15px;width:auto}
+.hbtn button{background:#ffffff1f;border:1px solid #ffffff40}
+.hbtn #shareBtn{background:var(--yel);color:#0b1433;border:0}
+.hbtn select{background:#0b143399;border:1px solid #ffffff40;max-width:220px}
+</style>
+<header><div class="in">
+  <div style="flex:1 1 320px"><p class="brand">分帳計算機</p>
+    <input id="title" maxlength="40" placeholder="幫這本帳取名，例如：大阪旅行" aria-label="帳本名稱" autocomplete="off">
+    <div id="sync" role="status"><i></i><span id="syncT">連線中…</span></div>
+    <div class="hbtn">
+      <button type="button" id="shareBtn">複製分享連結</button>
+      <button type="button" id="newBtn">開新帳本</button>
+      <select id="recent" aria-label="最近的帳本"></select>
+    </div>
+    <div id="shareMsg" class="muted" style="color:#dfe4ff;margin-top:6px" role="status"></div>
+  </div>
+  <div class="tot"><div class="muted">總花費</div><div class="num" id="total">0</div><div class="muted" id="totSub"></div></div>
+</div></header>
+
+<main>
+
+<style>
+.grid{display:grid;gap:16px;margin-top:20px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.chip{display:inline-flex;align-items:center;gap:4px;background:#0e1840;border:1px solid var(--line);border-radius:999px;padding:4px 4px 4px 14px}
+.chip button{min-height:32px;width:32px;padding:0;background:transparent;color:var(--mute);font-size:18px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.row>button{flex:none}
+.f{display:grid;gap:12px}
+.f label>span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.two{display:grid;gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.among{display:flex;flex-wrap:wrap;gap:8px}
+label.chk{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);cursor:pointer;user-select:none}
+label.chk input{position:absolute;opacity:0;width:1px;height:1px}
+label.chk:has(input:checked){background:var(--teal);border-color:var(--teal);color:#0b1433;font-weight:600}
+.lnk{background:none;color:var(--teal);padding:0 4px;min-height:32px;font-size:14px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button:first-child{background:var(--yel);color:#0b1433;flex:1}
+#sharePrev{font-size:14px;color:var(--mute)}
+</style>
+<div class="grid">
+<div style="display:grid;gap:16px;align-content:start">
+  <section class="card" aria-labelledby="hp">
+    <h2 id="hp">成員</h2>
+    <form class="row" id="pForm">
+      <input id="pName" placeholder="輸入名字後按新增" autocomplete="off" maxlength="20">
+      <button type="submit">新增</button>
+    </form>
+    <div class="chips" id="people"></div>
+  </section>
+
+  <section class="card" aria-labelledby="he">
+    <h2 id="he">新增一筆花費</h2>
+    <form class="f" id="eForm">
+      <label><span>項目</span><input id="eName" placeholder="例如：晚餐、計程車" autocomplete="off" maxlength="40"></label>
+      <div class="two">
+        <label><span>金額</span><input id="eAmt" type="number" inputmode="decimal" min="0" step="any" placeholder="0"></label>
+        <label><span>誰付的</span><select id="ePayer"></select></label>
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <span class="muted">誰來分（平均分攤）</span>
+          <span><button type="button" class="lnk" id="allBtn">全選</button><button type="button" class="lnk" id="noneBtn">清除</button></span>
+        </div>
+        <div class="among" id="among"></div>
+        <div id="sharePrev" style="margin-top:6px"></div>
+      </div>
+      <div class="actions">
+        <button type="submit" id="eSubmit">加入</button>
+        <button type="button" class="ghost" id="eCancel" hidden>取消編輯</button>
+      </div>
+      <div id="eErr" class="muted" style="color:var(--red)" role="alert"></div>
+    </form>
+  </section>
+</div>
+
+<style>
+.list{display:grid;gap:8px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;border-radius:12px;background:#0e1840;border:1px solid var(--line)}
+.it.editing{border-color:var(--yel)}
+.it b{font-weight:600}
+.it .amt{font-family:"Red Hat Display",sans-serif;font-weight:800;font-size:20px;text-align:right}
+.it .meta{font-size:14px;color:var(--mute)}
+.it .ops{display:flex;gap:4px;justify-content:flex-end}
+.it .ops button{min-height:36px;padding:0 10px;font-size:14px;background:transparent;border:1px solid var(--line);color:var(--ink)}
+.empty{padding:24px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px}
+.hdr{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+</style>
+<section class="card" aria-labelledby="hl">
+  <div class="hdr"><h2 id="hl">花費明細</h2><span class="muted" id="sample"></span></div>
+  <div class="list" id="items"></div>
+</section>
+</div>
+
+<style>
+.res{display:grid;gap:16px;margin-top:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.res{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.pp{display:grid;gap:14px}
+.pr .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.pr .nm{font-weight:600}
+.pr .net{font-family:"Red Hat Display",sans-serif;font-weight:800;font-size:20px}
+.pos{color:var(--teal)}.neg{color:#ff7a62}.zero{color:var(--mute)}
+.bar{position:relative;height:12px;background:#0e1840;border-radius:6px;margin:6px 0 4px}
+.bar i{position:absolute;top:0;bottom:0;border-radius:6px}
+.bar .mid{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--line)}
+.tr{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:14px;border-radius:12px;background:#0e1840;border:1px solid var(--line)}
+.tr .who{font-weight:600;overflow-wrap:anywhere}
+.tr .who:last-child{text-align:right}
+.tr .mid2{text-align:center;line-height:1.1}
+.tr .mid2 .num{font-size:24px;color:var(--yel);display:block}
+.tr .mid2 small{color:var(--mute);font-size:13px}
+.done{padding:20px;text-align:center;border-radius:12px;background:#0e1840;color:var(--teal);font-weight:600}
+</style>
+<div class="res">
+  <section class="card" aria-labelledby="hs">
+    <h2 id="hs">每人收支</h2>
+    <p class="muted" style="margin:-6px 0 14px">付出 − 應分攤 ＝ 差額；正數是該收回，負數是要付出</p>
+    <div class="pp" id="per"></div>
+  </section>
+  <section class="card" aria-labelledby="hx" style="border:2px solid var(--yel)">
+    <div class="hdr"><h2 id="hx">結算：誰給誰</h2><span class="muted" id="txCount"></span></div>
+    <div class="list" id="tx"></div>
+    <div class="actions" style="margin-top:14px">
+      <button type="button" id="copyBtn">複製結算結果</button>
+      <button type="button" class="ghost" id="clearBtn">全部清空</button>
+    </div>
+    <div class="muted" id="copyMsg" role="status" style="margin-top:6px"></div>
+  </section>
+</div>
+</main>
+
+<style>
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#fff;color:#0b1433;border-radius:12px;padding:6px 6px 6px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px #0008;max-width:calc(100% - 32px)}
+#toast button{min-height:38px;background:var(--blue)}
+#dlg{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:16px}
+#dlg .card{max-width:360px;width:100%;border:1px solid var(--line)}
+</style>
+<div id="toast" hidden><span id="toastMsg"></span><button type="button" id="undoBtn">復原</button></div>
+<div id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT"><div class="card">
+  <h2 id="dlgT">確定全部清空？</h2><p class="muted">所有成員與花費都會刪除，之後可以按「復原」救回。</p>
+  <div class="actions"><button type="button" id="dlgOk" style="background:var(--red);color:#fff">清空</button><button type="button" class="ghost" id="dlgNo">取消</button></div>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rid=n=>{const a='abcdefghijkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint8Array(n));return [...r].map(x=>a[x%a.length]).join('')};
+const uid=()=>Date.now().toString(36)+rid(5);
+const fmt=c=>{const v=Math.abs(c)/100;return (c<0?'-':'')+v.toLocaleString('zh-TW',{minimumFractionDigits:v%1?2:0,maximumFractionDigits:2})};
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------- which ledger ---------- */
+const qs=new URLSearchParams(location.search);
+let B=qs.get('b');
+if(!/^[A-Za-z0-9_-]{4,40}$/.test(B||'')){B=rid(10);qs.set('b',B);history.replaceState(null,'',location.pathname+'?'+qs)}
+const LKEY='splitbill:'+B;
+const shareURL=()=>location.origin+location.pathname+'?b='+B;
+
+let S={people:[],items:[],meta:[]};
+let mode='loading',pending=0,lastJSON='',editId=null,undoOps=null,toastT,peopleSig='',known=new Set(),pollT;
+
+/* ---------- storage ---------- */
+const COLS=['people','items','meta'];
+function apply(ops){
+  for(const o of ops){
+    const arr=S[o.col];const i=arr.findIndex(x=>x.id===o.id);
+    if(o.t==='put'){const v={...o.data,id:o.id};if(i<0)arr.push(v);else arr[i]=v}
+    else if(i>=0)arr.splice(i,1);
+  }
+  sortAll();
+}
+const sortAll=()=>{S.people.sort((a,b)=>(a.at||0)-(b.at||0));S.items.sort((a,b)=>(a.at||0)-(b.at||0))};
+const P=(col,o)=>{const {id,...data}=o;return {t:'put',col,id,data}};
+const D=(col,id)=>({t:'del',col,id});
+async function run(ops){
+  if(!ops.length)return true;
+  apply(ops);render();
+  if(mode==='local'){ls.set(LKEY,S);return true}
+  pending++;
+  try{
+    const r=await fetch('/api/ledger',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({b:B,ops})});
+    if(!r.ok)throw new Error(r.status);
+    return true;
+  }catch(e){showToast('沒有儲存成功，請檢查網路後再試',false);return false}
+  finally{pending--;pull()}
+}
+function inverse(ops){
+  return ops.map(o=>{
+    const old=S[o.col].find(x=>x.id===o.id);
+    return old?P(o.col,{...old}):(o.t==='put'?D(o.col,o.id):null);
+  }).filter(Boolean).reverse();
+}
+async function doOps(ops,msg){const inv=inverse(ops);if(await run(ops)){undoOps=inv;if(msg)showToast(msg,true)}}
+
+async function pull(){
+  if(mode==='local'||pending)return;
+  try{
+    const r=await fetch('/api/ledger?b='+encodeURIComponent(B),{cache:'no-store'});
+    const json=(r.headers.get('content-type')||'').includes('json');
+    if(r.status===404||r.status===405||r.status===503||(r.ok&&!json)){const e=new Error('nobackend');e.nb=1;throw e}
+    if(!r.ok)throw new Error(r.status);
+    const d=await r.json();
+    if(pending)return;
+    const j=JSON.stringify(d);
+    if(mode==='loading'){mode='shared';render()}
+    if(j===lastJSON)return;lastJSON=j;
+    S={people:[],items:[],meta:[]};
+    for(const c of COLS)if(Array.isArray(d[c]))S[c]=d[c];
+    S.items=S.items.map(i=>({...i,among:Array.isArray(i.among)?i.among:[],amt:Math.round(+i.amt)||0}));
+    sortAll();render();
+  }catch(e){
+    if(mode==='loading'&&e.nb)goLocal();
+    else if(mode!=='loading')setSync(true);
+  }
+}
+function goLocal(){
+  mode='local';clearInterval(pollT);
+  const d=ls.get(LKEY);if(d&&Array.isArray(d.people))S={people:d.people,items:d.items||[],meta:d.meta||[]};
+  render();
+}
+function setSync(offline){
+  const el=$('sync'),t=$('syncT');el.className='';
+  if(mode==='loading'){t.textContent='連線中…';return}
+  if(mode==='local'){el.className='off';t.textContent='本機模式：資料只存在這台裝置，其他人看不到';return}
+  if(offline){el.className='ro';t.textContent='暫時連不上，恢復後會自動同步';return}
+  el.className='on';t.textContent='共享帳本 · 拿到連結的人都能一起編輯';
+}
+
+/* ---------- title & recent ledgers ---------- */
+const getTitle=()=>(S.meta.find(m=>m.id==='title')||{}).value||'';
+function remember(){
+  const list=(ls.get('splitbill:recent')||[]).filter(x=>x.b!==B);
+  list.unshift({b:B,t:getTitle()});ls.set('splitbill:recent',list.slice(0,12));
+}
+function renderTitle(){
+  const t=getTitle();
+  if(document.activeElement!==$('title'))$('title').value=t;
+  document.title=(t?t+' · ':'')+'分帳計算機';
+  if(S.people.length||S.items.length||t)remember();
+  const list=ls.get('splitbill:recent')||[];
+  $('recent').innerHTML='<option value="">最近的帳本…</option>'+list.map(x=>`<option value="${esc(x.b)}"${x.b===B?' disabled':''}>${esc(x.t||'未命名帳本')}${x.b===B?'（目前）':''}</option>`).join('');
+}
+
+/* ---------- math ---------- */
+function shares(it){
+  const n=it.among.length,out={};if(!n)return out;
+  const base=Math.floor(it.amt/n);let r=it.amt-base*n;
+  it.among.forEach(id=>{out[id]=base+(r>0?1:0);r--});return out;
+}
+function calc(){
+  const m={};S.people.forEach(p=>m[p.id]={paid:0,share:0});
+  for(const it of S.items){
+    if(m[it.payer])m[it.payer].paid+=it.amt;
+    const sh=shares(it);for(const id in sh)if(m[id])m[id].share+=sh[id];
+  }
+  return m;
+}
+function settle(m){
+  const cr=[],dr=[];
+  for(const id in m){const n=m[id].paid-m[id].share;if(n>0)cr.push({id,v:n});else if(n<0)dr.push({id,v:-n})}
+  cr.sort((a,b)=>b.v-a.v);dr.sort((a,b)=>b.v-a.v);
+  const tx=[];let i=0,j=0;
+  while(i<dr.length&&j<cr.length){
+    const x=Math.min(dr[i].v,cr[j].v);
+    if(x>0)tx.push({from:dr[i].id,to:cr[j].id,v:x});
+    dr[i].v-=x;cr[j].v-=x;if(!dr[i].v)i++;if(!cr[j].v)j++;
+  }
+  return tx;
+}
+const nameOf=id=>(S.people.find(p=>p.id===id)||{name:'（已移除）'}).name;
+
+/* ---------- render ---------- */
+function renderPeople(){
+  const sig=mode+'|'+S.people.map(p=>p.id+':'+p.name).join('|');
+  if(sig===peopleSig)return;peopleSig=sig;
+  $('people').innerHTML=S.people.length?S.people.map(p=>`<span class="chip">${esc(p.name)}<button type="button" data-del="${esc(p.id)}" aria-label="移除 ${esc(p.name)}">×</button></span>`).join(''):`<span class="muted">${mode==='loading'?'載入中…':'還沒有成員，先新增幾個人吧'}</span>`;
+  const cur=$('ePayer').value;
+  $('ePayer').innerHTML=S.people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  if(S.people.some(p=>p.id===cur))$('ePayer').value=cur;
+  const checked=new Set([...document.querySelectorAll('#among input:checked')].map(x=>x.value));
+  $('among').innerHTML=S.people.map(p=>`<label class="chk"><input type="checkbox" value="${esc(p.id)}" ${!known.has(p.id)||checked.has(p.id)?'checked':''}>${esc(p.name)}</label>`).join('');
+  known=new Set(S.people.map(p=>p.id));
+  prev();
+}
+function renderItems(){
+  $('sample').textContent=S.items.length?`${S.items.length} 筆`:'';
+  if(editId&&!S.items.some(i=>i.id===editId)){resetForm();showToast('你正在編輯的那筆已被其他人刪除',false)}
+  $('items').innerHTML=S.items.length?S.items.map(it=>{
+    const all=it.among.length===S.people.length;
+    const per=it.among.length?fmt(Math.round(it.amt/it.among.length)):'—';
+    return `<div class="it${it.id===editId?' editing':''}">
+      <b>${esc(it.name)}</b><div class="amt">${fmt(it.amt)}</div>
+      <div class="meta">${esc(nameOf(it.payer))} 付 · ${all?'全員':it.among.map(id=>esc(nameOf(id))).join('、')} 分（每人約 ${per}）</div>
+      <div class="ops"><button type="button" data-edit="${esc(it.id)}">編輯</button><button type="button" data-rm="${esc(it.id)}">刪除</button></div></div>`}).join('')
+    :`<div class="empty">${mode==='loading'?'載入中…':'還沒有花費，從左邊新增第一筆'}</div>`;
+}
+function renderResult(){
+  const m=calc(),tot=S.items.reduce((s,i)=>s+i.amt,0);
+  $('total').textContent=fmt(tot);
+  $('totSub').textContent=`${S.items.length} 筆 · ${S.people.length} 人${S.people.length?` · 人均 ${fmt(Math.round(tot/S.people.length))}`:''}`;
+  const max=Math.max(1,...Object.values(m).map(x=>Math.abs(x.paid-x.share)));
+  $('per').innerHTML=S.people.length?S.people.map(p=>{
+    const x=m[p.id],n=x.paid-x.share,w=Math.abs(n)/max*50;
+    const cls=n>0?'pos':n<0?'neg':'zero';
+    const bar=n>0?`left:50%;width:${w}%;background:var(--teal)`:`right:50%;width:${w}%;background:#ff7a62`;
+    return `<div class="pr"><div class="top"><span class="nm">${esc(p.name)}</span><span class="net ${cls}">${n>0?'+':''}${fmt(n)}</span></div>
+      <div class="bar"><span class="mid"></span><i style="${bar}"></i></div>
+      <div class="muted">付出 ${fmt(x.paid)} · 應分攤 ${fmt(x.share)}</div></div>`}).join(''):'<div class="empty">新增成員後顯示</div>';
+  const tx=settle(m);
+  $('txCount').textContent=tx.length?`共 ${tx.length} 筆轉帳`:'';
+  $('tx').innerHTML=tx.length?tx.map(t=>`<div class="tr"><span class="who">${esc(nameOf(t.from))}</span><span class="mid2"><small>給</small><span class="num">${fmt(t.v)}</span></span><span class="who">${esc(nameOf(t.to))}</span></div>`).join('')
+    :`<div class="done">${S.items.length?'大家都兩清了，不用轉帳':'新增花費後會在這裡算出結果'}</div>`;
+  return {tx,tot};
+}
+function render(){setSync();renderTitle();renderPeople();renderItems();renderResult()}
+
+function prev(){
+  const ids=[...document.querySelectorAll('#among input:checked')];
+  const a=parseFloat($('eAmt').value);
+  $('sharePrev').textContent=ids.length&&a>0?`${ids.length} 人分，每人約 ${fmt(Math.round(a*100/ids.length))}`:ids.length?`已選 ${ids.length} 人`:'';
+}
+function showToast(msg,canUndo){
+  $('toastMsg').textContent=msg;$('undoBtn').hidden=!canUndo;$('toast').hidden=false;clearTimeout(toastT);
+  toastT=setTimeout(()=>{$('toast').hidden=true},6000);
+}
+function resetForm(){
+  editId=null;$('eName').value='';$('eAmt').value='';$('eErr').textContent='';
+  $('eSubmit').textContent='加入';$('eCancel').hidden=true;$('he').textContent='新增一筆花費';
+  document.querySelectorAll('#among input').forEach(x=>x.checked=true);prev();
+}
+async function copy(text,el,ok){
+  try{await navigator.clipboard.writeText(text);el.textContent=ok}
+  catch(e){el.textContent='無法自動複製，請手動複製：'+text.split('\n')[0]}
+}
+
+/* ---------- events ---------- */
+let titleT;
+$('title').addEventListener('input',()=>{clearTimeout(titleT);titleT=setTimeout(()=>{
+  const v=$('title').value.trim().slice(0,40);if(v===getTitle())return;
+  run([v?P('meta',{id:'title',value:v}):D('meta','title')]);
+},700)});
+$('title').addEventListener('keydown',e=>{if(e.key==='Enter')$('title').blur()});
+$('shareBtn').addEventListener('click',()=>copy(shareURL(),$('shareMsg'),mode==='local'?'已複製連結，但目前是本機模式，別人打開看不到你的資料':'已複製連結，傳給朋友就能一起填寫'));
+$('newBtn').addEventListener('click',()=>{location.href=location.pathname+'?b='+rid(10)});
+$('recent').addEventListener('change',e=>{if(e.target.value)location.href=location.pathname+'?b='+encodeURIComponent(e.target.value)});
+$('pForm').addEventListener('submit',e=>{
+  e.preventDefault();const n=$('pName').value.trim().slice(0,20);if(!n)return;
+  if(S.people.some(p=>p.name===n)){$('pName').select();return}
+  $('pName').value='';$('pName').focus();
+  run([P('people',{id:uid(),name:n,at:Date.now()})]);
+});
+$('people').addEventListener('click',e=>{
+  const id=e.target.dataset.del;if(!id)return;
+  const ops=[];
+  for(const it of S.items){
+    if(it.payer!==id&&!it.among.includes(id))continue;
+    const among=it.among.filter(x=>x!==id);
+    ops.push(it.payer===id||!among.length?D('items',it.id):P('items',{...it,among}));
+  }
+  ops.push(D('people',id));
+  doOps(ops,ops.length>1?`已移除 ${nameOf(id)} 及相關的 ${ops.length-1} 筆紀錄`:`已移除 ${nameOf(id)}`);
+});
+$('eForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const name=$('eName').value.trim().slice(0,40)||'未命名項目';
+  const amt=Math.round(parseFloat($('eAmt').value)*100);
+  const among=[...document.querySelectorAll('#among input:checked')].map(x=>x.value);
+  const payer=$('ePayer').value;
+  if(!S.people.length){$('eErr').textContent='請先新增成員';return}
+  if(!(amt>0)||amt>1e11){$('eErr').textContent='請輸入大於 0 的金額';$('eAmt').focus();return}
+  if(!among.length){$('eErr').textContent='至少選一個人來分';return}
+  const old=editId&&S.items.find(i=>i.id===editId);
+  const it=old?{...old,name,amt,payer,among}:{id:uid(),name,amt,payer,among,at:Date.now()};
+  resetForm();$('eName').focus();
+  run([P('items',it)]);
+});
+$('eCancel').addEventListener('click',()=>{resetForm();renderItems()});
+$('items').addEventListener('click',e=>{
+  const ed=e.target.dataset.edit,rm=e.target.dataset.rm;
+  if(rm){const it=S.items.find(i=>i.id===rm);if(!it)return;if(editId===rm)resetForm();doOps([D('items',rm)],`已刪除「${it.name}」`)}
+  if(ed){const it=S.items.find(i=>i.id===ed);if(!it)return;editId=ed;
+    $('eName').value=it.name;$('eAmt').value=it.amt/100;$('ePayer').value=it.payer;
+    document.querySelectorAll('#among input').forEach(x=>x.checked=it.among.includes(x.value));
+    $('eSubmit').textContent='更新';$('eCancel').hidden=false;$('he').textContent='編輯花費';$('eErr').textContent='';prev();renderItems();
+    $('eForm').scrollIntoView({block:'center'});$('eAmt').focus()}
+});
+$('among').addEventListener('change',prev);
+$('eAmt').addEventListener('input',prev);
+$('allBtn').addEventListener('click',()=>{document.querySelectorAll('#among input').forEach(x=>x.checked=true);prev()});
+$('noneBtn').addEventListener('click',()=>{document.querySelectorAll('#among input').forEach(x=>x.checked=false);prev()});
+$('undoBtn').addEventListener('click',()=>{const u=undoOps;undoOps=null;$('toast').hidden=true;if(u)run(u)});
+$('clearBtn').addEventListener('click',()=>{$('dlg').hidden=false;$('dlgNo').focus()});
+$('dlgNo').addEventListener('click',()=>{$('dlg').hidden=true});
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').hidden=true});
+$('dlgOk').addEventListener('click',()=>{
+  $('dlg').hidden=true;resetForm();
+  doOps([...S.items.map(i=>D('items',i.id)),...S.people.map(p=>D('people',p.id))],'已清空這本帳的成員與花費');
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)$('dlg').hidden=true});
+$('copyBtn').addEventListener('click',()=>{
+  const {tx,tot}=renderResult();const m=calc();const t=getTitle();
+  const lines=[`【${t||'分帳結果'}】`,`總花費 ${fmt(tot)}（${S.items.length} 筆）`,'',
+    ...S.items.map(i=>`・${i.name} ${fmt(i.amt)}（${nameOf(i.payer)} 付，${i.among.map(nameOf).join('、')} 分）`),'',
+    '每人差額：',...S.people.map(p=>{const n=m[p.id].paid-m[p.id].share;return `・${p.name} ${n>0?'+':''}${fmt(n)}`}),'',
+    '轉帳：',...(tx.length?tx.map(t=>`・${nameOf(t.from)} → ${nameOf(t.to)}  ${fmt(t.v)}`):['・不用轉帳']),'',
+    mode==='shared'?'帳本連結：'+shareURL():''];
+  copy(lines.join('\n').trim(),$('copyMsg'),'已複製，可以直接貼到 LINE 群組');
+});
+
+/* ---------- start ---------- */
+render();
+if(location.protocol==='file:')goLocal();else pull();
+pollT=setInterval(()=>{if(!document.hidden)pull()},4000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+}
+</script>
+</body>
+</html>
